@@ -26,8 +26,7 @@ COMMAND_EVERY = 0.1       # ffmpeg reads one command in this time
 PIPE_SIZE, F_SETPIPE_SZ = 1 << 20, 1031       # a whole frame fits, so reading it takes one or two calls
 PR_SET_PDEATHSIG = 1
 
-FLIPS = ["none", "rotate", "mirror"]
-FLIP_TEXT = {"none": "", "rotate": "UPSIDE DOWN", "mirror": "MIRRORED"}
+FLIPS = ["none", "horizontal", "vertical", "both"]
 
 Adjustment = namedtuple("Adjustment", "key label low high step default show")
 PICTURE = [
@@ -161,8 +160,10 @@ class Camera:
     def _filters(self):
         """ffmpeg's filter options for the current settings: {(filter, option): value}."""
         p = self.picture
-        options = {("hflip", "enable"): str(int(self.flip != "none")),
-                   ("vflip", "enable"): str(int(self.flip == "rotate"))}
+        options = {
+            ('hflip', 'enable'): str(int(self.flip in ('horizontal', 'both'))),
+            ('vflip', 'enable'): str(int(self.flip in ('vertical', 'both'))),
+        }
         options.update({("eq", k): f"{p[k]:.3f}" for k in ("brightness", "contrast", "saturation")})
         options.update({("lutrgb", k[0]): f"val*{p['gain'] * p[k]:.4f}" for k in ("red", "green", "blue")})
         return options

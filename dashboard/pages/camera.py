@@ -6,7 +6,7 @@ import pygame
 
 import rov as core
 
-from ..camera import FLIP_TEXT, HEIGHT, PICTURE, WIDTH
+from ..camera import HEIGHT, PICTURE, WIDTH
 from ..layout import columns, fit, grid, inset, rows
 from ..theme import (ACCENT, AMBER, BLACK, BODY, CARD, FAINT, GAP, GREEN, LABEL, LARGE, MUTED, RED, SMALL, TEXT, TITLE,
                      WHITE)
@@ -116,7 +116,7 @@ class CameraPage(Page):
             ui.text(camera.error or "Starting camera…", inset(video, ui.px(16)), TITLE, MUTED, True, "center")
         self._draw_tracking(video)
         corner = pygame.Rect(video.x + ui.px(10), video.y + ui.px(6), video.w - ui.px(20), ui.px(22))
-        ui.text(FLIP_TEXT[camera.flip], corner, BODY, AMBER, True, "right")
+        ui.text(camera.flip, corner, BODY, AMBER, True, "right")
         self._draw_banner(video)
         if self.status.ap_enabled and not self.picking:
             self._draw_modes(video)
