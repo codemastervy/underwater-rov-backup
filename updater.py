@@ -21,6 +21,7 @@ import urllib.request
 REPO = "codemastervy/underwater-rov-backup"
 BRANCH = "main"
 HERE = os.path.dirname(os.path.abspath(__file__))
+PREVIOUS = os.path.join(HERE, "previous")      # the version before the last update, for GO BACK
 VERSION_FILE = os.path.join(HERE, "VERSION")
 # your settings: never overwritten by an update
 KEEP = {"config.toml", "profiles.json", "designs.json", "camera.json", "autopilot.json", "mission.json", "screen.json",
@@ -29,9 +30,9 @@ CHECK_EVERY = 30 * 60
 UA = {"User-Agent": "rov-updater"}
 
 
-def local_version():
+def local_version(folder=None):
     try:
-        with open(VERSION_FILE) as f:
+        with open(os.path.join(folder, "VERSION") if folder else VERSION_FILE) as f:
             return f.read().strip()
     except OSError:
         return ""
@@ -104,6 +105,34 @@ def file_changed(src, dest, name):
         return True
 
 
+def check_program(src):
+    """Refuse a version that can't even start: at the pool nobody can repair it."""
+    for folder, _, files in os.walk(src):
+        for name in files:
+            if name.endswith(".py"):
+                path = os.path.join(folder, name)
+                with open(path, "rb") as f:
+                    try:
+                        compile(f.read(), path, "exec")
+                    except (SyntaxError, ValueError) as ex:
+                        raise ValueError(f"the new version has an error in {name}, kept this one") from ex
+
+
+def save_previous():
+    """Keep the program as it is now (not the settings)."""
+    new = PREVIOUS + ".new"
+    shutil.rmtree(new, ignore_errors=True)
+    os.makedirs(new)
+    for name in os.listdir(HERE):
+        path = os.path.join(HERE, name)
+        if name.endswith((".py", ".sh")) or name in ("README.md", "VERSION"):
+            shutil.copy2(path, os.path.join(new, name))
+        elif name in ("dashboard", "rov_mega") and os.path.isdir(path):
+            shutil.copytree(path, os.path.join(new, name), ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.rmtree(PREVIOUS, ignore_errors=True)
+    os.rename(new, PREVIOUS)
+
+
 class Updater:
     """Background checker/installer. Read .state / .text from the GUI; call check() / install()."""
 
@@ -120,6 +149,24 @@ class Updater:
     @property
     def ready(self):
         return self.state == "ready"
+
+    @property
+    def can_go_back(self):
+        return not self.busy and self.state != "done" and os.path.isfile(os.path.join(PREVIOUS, "rov.py")) \
+            and local_version(PREVIOUS) != self.current
+
+    def go_back(self):
+        """Put the version from before the last update back. Your settings stay."""
+        if not self.can_go_back:
+            return
+        try:
+            copy_files(PREVIOUS, HERE)
+            self.current = local_version(PREVIOUS)
+            with open(VERSION_FILE, "w") as f:
+                f.write(self.current + "\n")
+            self.state, self.text = "done", "Back to the version before. Restarting…"
+        except OSError as ex:
+            self.state, self.text = "failed", f"Couldn't go back: {ex}"[:90]
 
     def short(self, sha):
         return sha[:7] if sha else "unknown"
@@ -171,6 +218,8 @@ class Updater:
         tmp = tempfile.mkdtemp(prefix="rov-update-")
         try:
             src = download(self.latest, tmp)
+            check_program(src)
+            save_previous()
             self.text = "Installing the update…"
             self.notes = install_files(src, HERE)
             with open(VERSION_FILE, "w") as f:

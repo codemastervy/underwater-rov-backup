@@ -27,7 +27,7 @@ class Status:
                 "motors": [], "axes": None, "switch_on": True, "keys": [], "arm_sound": True, "sound_volume": 5,
                 "output_ok": True,
                 "output": "", "playing": False, "tune_name": "", "tune_secs": 0, "tune_custom": False, "design": "", "designs": [],
-                "msg": ""}
+                "msg": "", "armed_secs": 0, "driven_secs": 0}
 
     def __init__(self, data=None):
         self.online = data is not None

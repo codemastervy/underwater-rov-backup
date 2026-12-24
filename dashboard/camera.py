@@ -4,6 +4,7 @@ import fcntl
 import glob
 import json
 import os
+import shutil
 import signal
 import subprocess
 import threading
@@ -25,6 +26,8 @@ STUCK = 4.0               # seconds without a new picture: the capture card hang
 COMMAND_EVERY = 0.1       # ffmpeg reads one command in this time
 PIPE_SIZE, F_SETPIPE_SZ = 1 << 20, 1031       # a whole frame fits, so reading it takes one or two calls
 PR_SET_PDEATHSIG = 1
+ROOM = 500_000_000         # bytes that must stay free: a full SD card stops the whole Pi
+ROOM_EVERY = 5.0
 
 FLIPS = ["none", "horizontal", "vertical", "both"]
 
@@ -81,6 +84,30 @@ def pick_camera(cameras, configured, picked):
     return next(iter(cards + others + [device for device, _ in names]), None)
 
 
+def media_folder():
+    return os.path.join(os.path.expanduser("~"), "ROV")
+
+
+def new_file(ending):
+    """A path for a new photo or video. The Pi has no clock of its own, so the name may be taken already."""
+    folder = media_folder()
+    os.makedirs(folder, exist_ok=True)
+    name = time.strftime("%Y-%m-%d %H.%M.%S")
+    path, n = os.path.join(folder, name + ending), 2
+    while os.path.exists(path):
+        path, n = os.path.join(folder, f"{name} ({n}){ending}"), n + 1
+    return path
+
+
+def room():
+    """Is there room for more videos and photos?"""
+    folder = media_folder()
+    try:
+        return shutil.disk_usage(folder if os.path.isdir(folder) else os.path.expanduser("~")).free > ROOM
+    except OSError:
+        return False
+
+
 def load_settings():
     """camera.json -> (flip, picture, picked camera or None)."""
     try:
@@ -123,6 +150,10 @@ class Camera:
         self.frame = None
         self.error = ""
         self.view = None              # size the page shows the picture in
+        self.recording = False
+        self.recorded_since = 0.0
+        self.problem = ""             # for the pilot: why recording ended
+        self._room_at = 0.0
         self._process = None
         self._started = 0.0
         self._applied = {}
@@ -176,6 +207,51 @@ class Camera:
         return f"{chain['hflip']},{chain['vflip']},{chain['eq']},format=rgb24,{chain['lutrgb']}," \
                f"scale={WIDTH}:{HEIGHT}"
 
+    # ------------------------------------------------------------ photos and videos
+    def photo(self):
+        """Save the picture as it is on the screen. Returns what to tell the pilot, and whether it worked."""
+        frame = self.frame
+        if not (frame and self.fresh):
+            return "No camera picture to save", False
+        if not room():
+            return "No room for more photos", False
+        try:
+            path = new_file(".png")
+            image = pygame.image.frombuffer(frame.data, (WIDTH, HEIGHT), "RGB")
+        except OSError as ex:
+            return f"Photo not saved: {ex.strerror or ex}", False
+        threading.Thread(target=self._save_photo, args=(image, path), daemon=True).start()
+        return f"Photo: {os.path.basename(path)} in the ROV folder", True
+
+    def _save_photo(self, image, path):
+        try:
+            pygame.image.save(image, path)
+        except (OSError, pygame.error) as ex:
+            self.problem = f"Photo not saved: {ex}"
+
+    def record(self, on):
+        """Start or stop recording. The camera starts again for it, so the picture is gone for a moment."""
+        if on and not room():
+            self.problem = "No room for a video"
+            return False
+        self.recording, self.recorded_since = on, time.monotonic()
+        self.stop()
+        self._retry_at = 0.0
+        return True
+
+    def _video_output(self):
+        """ffmpeg's options for the video file. It costs hardly any work: what the camera sends is kept as it is,
+        without FLIP and PICTURE. Written every second, so a power cut loses no more than that."""
+        if not self.recording:
+            return []
+        try:
+            path = new_file(".mkv")
+        except OSError as ex:
+            self.recording, self.problem = False, f"Can't record: {ex.strerror or ex}"
+            return []
+        return ["-map", "0:v", "-c:v", "copy", "-flush_packets", "1", "-cluster_time_limit", "1000",
+                "-f", "matroska", path]
+
     # ------------------------------------------------------------ running ffmpeg
     @property
     def running(self):
@@ -192,6 +268,11 @@ class Camera:
                            "-framerate", "30", "-i", device]
 
     def update(self, now, wanted):
+        if self.recording and now >= self._room_at:
+            self._room_at = now + ROOM_EVERY
+            if not room():
+                self.record(False)
+                self.problem = "Recording stopped: no room left"
         if not wanted:
             self.stop()
             return
@@ -219,7 +300,8 @@ class Camera:
         self._applied = self._filters()
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "0.05",
                    "-fflags", "nobuffer", "-flags", "low_delay", *source,
-                   "-vf", self._filter_chain(), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+                   "-vf", self._filter_chain(), "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+                   *self._video_output()]
         try:
             self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                              stderr=subprocess.PIPE, bufsize=0, preexec_fn=_die_with_parent)
