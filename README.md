@@ -132,6 +132,14 @@ Any stick/key movement or STOP takes over. Green status bar = working; flashing 
 **Camera picture:** CAMERA › PICTURE adjusts **ISO** (100 = normal, up to 400 for dark water), brightness, contrast,
 colour and **RED / GREEN / BLUE** on their own (water makes things blue-green: try more RED, less BLUE).
 It changes live and is saved in `camera.json`. **FULL**: full-screen video; STOP and ARMED/SAFE stay at the sides.
+**PHOTO** and **RECORD** save to the `ROV` folder in your home folder. Videos (`.mkv`) are kept as the camera sends them,
+without FLIP and PICTURE. Recording stops when less than 500 MB is free.
+
+**Driving time:** DRIVE shows how long the ROV has been armed, this time and in total. `battery_reminder_minutes = 20` under
+`[control]` in `config.toml` gives a message after every 20 minutes of driving (0 = off). SYSTEM shows the laptop's own battery,
+and the status bar warns below 20 %.
+
+**GO BACK** on SYSTEM puts the version from before the last update back (your settings stay).
 
 **Camera:** plug the capture card into the laptop. It's picked automatically (the laptop's own webcam is skipped).
 Wrong camera? Change it with the **− name +** box above STOP on the camera page (click the name for the whole list); the

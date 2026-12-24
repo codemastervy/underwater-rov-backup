@@ -1,4 +1,7 @@
 """One class per page. Page is what they share."""
+import pygame
+
+from ..theme import SMALL
 
 
 class Page:
@@ -28,6 +31,12 @@ class Page:
     def captures_keys(self):
         """Is the page using the keyboard for something of its own right now?"""
         return False
+
+    def card_note(self, card, text, color):
+        """Small text at the right of a card's title."""
+        ui = self.ui
+        line = pygame.Rect(card.x + ui.px(110), card.y + ui.px(9), card.w - ui.px(122), ui.line_height(SMALL))
+        ui.text(text, line, SMALL, color, align="right")
 
     def draw(self, area):
         raise NotImplementedError

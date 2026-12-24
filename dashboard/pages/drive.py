@@ -28,6 +28,10 @@ def push_label(profile, control, positive=True):
     return words[positive == bool(entry.get("invert"))] if words else "—"
 
 
+def clock(seconds):
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
 def pad_name(name):
     return "PS5 DualSense" if "DualSense" in name else "PS4 controller" if "Wireless Controller" in name else name
 
@@ -47,6 +51,10 @@ class DrivePage(Page):
         else:
             motors, controls = columns(area, 1.15, 1, gap=ui.px(GAP))
         self._draw_motors(ui.card(motors, "THRUSTERS"))
+        status = self.status
+        if status.driven_secs:
+            total = f"driven {clock(status.driven_secs)}"
+            self.card_note(motors, f"armed {clock(status.armed_secs)} · {total}" if status.armed else total, MUTED)
         if self.status.keyboard:
             self._draw_keys(controls)
         else:
@@ -72,7 +80,7 @@ class DrivePage(Page):
         state, color = "not connected", AMBER
         if status.controller:
             state, color = f"{pad_name(status.controller)} · " + ("link OK" if status.heartbeat else "connected"), MUTED
-        self._card_note(card, state, color)
+        self.card_note(card, state, color)
         sticks, triggers, dpad = rows(area, 1, ui.px(38), ui.px(18), gap=ui.px(4))
         axes = status.axes or {}
         for side, (name, x, y) in zip(columns(sticks, 1, 1, gap=ui.px(GAP)), (("L", "lx", "ly"), ("R", "rx", "ry"))):
@@ -105,7 +113,7 @@ class DrivePage(Page):
     def _draw_keys(self, card):
         ui, status = self.ui, self.status
         area = ui.card(card, "KEYBOARD")
-        self._card_note(card, *((status.profile_name, MUTED) if self.app.focused
+        self.card_note(card, *((status.profile_name, MUTED) if self.app.focused
                                 else ("click this window to use the keyboard", AMBER)))
         held = self.app.keyboard.held
         for cell, (action, label, *_) in zip(grid(area, 2, (len(core.KEY_ACTIONS) + 1) // 2, ui.px(5)),
@@ -116,11 +124,6 @@ class DrivePage(Page):
             ui.box(cap, ACCENT_DARK if down else RAISED, 6, ACCENT if down else LINE)
             ui.text(key_label(key), inset(cap, ui.px(4), 0), LABEL, WHITE, True, "center")
             ui.text(label, text, BODY, TEXT if down else MUTED)
-
-    def _card_note(self, card, text, color):
-        ui = self.ui
-        line = pygame.Rect(card.x + ui.px(110), card.y + ui.px(9), card.w - ui.px(122), ui.line_height(SMALL))
-        ui.text(text, line, SMALL, color, align="right")
 
     # ------------------------------------------------------------ footer
     def draw_footer(self, area):

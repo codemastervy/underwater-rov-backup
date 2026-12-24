@@ -24,6 +24,7 @@ class SystemPage(Page):
         self._draw_update(ui.card(update, "SOFTWARE UPDATE"))
         self._draw_screen(ui.card(screen, "SCREEN"))
         self._draw_mega(ui.card(mega, "ARDUINO MEGA"))
+        self.card_note(mega, self.app.health, RED if self.app.health_problem else MUTED)
 
     def _labelled(self, line, label):
         ui = self.ui
@@ -63,6 +64,12 @@ class SystemPage(Page):
             ui.paragraph("Auto-update isn't installed: run the setup command once.", text)
             return
         ui.paragraph(update.text, text, BODY, UPDATE_COLORS.get(update.state, MUTED))
+        if update.can_go_back:
+            back, button = columns(button, 1, 1.4, gap=ui.px(6))
+            if ui.button(back, "GO BACK", "go back", size=BODY, enabled=not self.status.armed):
+                self.app.open_dialog(ConfirmDialog(self.app, "Go back to the version before?",
+                                                   "Your settings stay. The app opens again.", "GO BACK",
+                                                   self._go_back))
         label = "UPDATE NOW" if update.ready else "…" if update.busy else "CHECK NOW"
         if ui.button(button, label, "update", "good" if update.ready else "normal",
                      enabled=not update.busy and update.state != "done"):
@@ -72,6 +79,12 @@ class SystemPage(Page):
                 self.app.notice("Press STOP first: updates only install while SAFE", AMBER)
             else:
                 update.install()
+
+    def _go_back(self):
+        if self.status.armed:
+            self.app.notice("Press STOP first", AMBER)
+        else:
+            self.app.updater.go_back()
 
     def _draw_screen(self, area):
         ui, app = self.ui, self.app

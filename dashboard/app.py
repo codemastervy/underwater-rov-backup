@@ -14,7 +14,7 @@ import pygame
 
 import rov as core
 
-from . import screen
+from . import health, screen
 from .camera import Camera
 from .dialogs import HelpDialog
 from .keyboard import KeyboardDrive
@@ -41,6 +41,7 @@ except ImportError:
 TABS = ("drive", "camera", "autopilot", "profiles", "motors", "system")          # F1 - F6
 NICE = 5                 # let the motor program go first
 SLOW = 0.5               # seconds between update checks
+HEALTH_EVERY, HEALTH_AGAIN = 5.0, 60.0         # seconds between looking, and between saying the same thing
 MOUSE_JITTER = 3         # pixels: less isn't the pilot moving the mouse
 NEWS = 4.0               # seconds a message from the ROV program is shown before the hint how to arm
 
@@ -77,7 +78,8 @@ class App:
         self._news, self._news_until = "", 0.0
         self._view_toggle = None
         self._stops = 0
-        self._slow_at = self._restart_at = 0.0
+        self._slow_at = self._restart_at = self._health_at = self._health_said = 0.0
+        self.health, self.health_problem = "", ""
         self.show(page)
 
     # ------------------------------------------------------------ window
@@ -195,10 +197,24 @@ class App:
             if self._view_toggle not in (None, toggle) and not self.dialogs:
                 self.toggle_camera()
             self._view_toggle = toggle
-        self.camera.update(now, self.page.name == "camera" or self.status.ap_mode in core.VISION_MODES)
+        self.camera.update(now, self.page.name == "camera" or self.camera.recording
+                           or self.status.ap_mode in core.VISION_MODES)
         if now >= self._slow_at:
             self._slow_at = now + SLOW
             self._check_updater(now)
+            self._check_health(now)
+
+    def _check_health(self, now):
+        if now < self._health_at:
+            return
+        self._health_at = now + HEALTH_EVERY
+        self.health, self.health_problem = health.check()
+        if self.health_problem and now >= self._health_said:
+            self._health_said = now + HEALTH_AGAIN
+            self.notice(self.health_problem, RED)
+        if self.camera.problem:
+            self.notice(self.camera.problem, AMBER)
+            self.camera.problem = ""
 
     def _check_updater(self, now):
         if not self.updater:

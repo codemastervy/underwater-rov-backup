@@ -116,10 +116,30 @@ class CameraPage(Page):
             ui.text(camera.error or "Starting camera…", inset(video, ui.px(16)), TITLE, MUTED, True, "center")
         self._draw_tracking(video)
         corner = pygame.Rect(video.x + ui.px(10), video.y + ui.px(6), video.w - ui.px(20), ui.px(22))
-        ui.text(camera.flip, corner, BODY, AMBER, True, "right")
+        ui.text("" if camera.flip == "none" else camera.flip, corner, BODY, AMBER, True, "right")
+        if not self.picking:
+            self._draw_media(video)
         self._draw_banner(video)
         if self.status.ap_enabled and not self.picking:
             self._draw_modes(video)
+
+    def _draw_media(self, video):
+        """PHOTO and RECORD, at the top right of the picture."""
+        ui, camera = self.ui, self.camera
+        strip = pygame.Rect(video.right - ui.px(156), video.y + ui.px(32), ui.px(148), ui.px(32))
+        photo, record = columns(strip, 1, 1, gap=ui.px(6))
+        if ui.button(photo, "PHOTO", size=SMALL, enabled=camera.fresh):
+            text, saved = camera.photo()
+            self.app.notice(text, GREEN if saved else AMBER, 3)
+        seconds = int(time.monotonic() - camera.recorded_since)
+        label = f"END {seconds // 60}:{seconds % 60:02d}" if camera.recording else "RECORD"
+        if ui.button(record, label, "record", "danger" if camera.recording else "normal", size=SMALL,
+                     enabled=camera.recording or camera.fresh):
+            if self.status.ap_mode in core.VISION_MODES:
+                self.app.notice("Switch the autopilot mode off first: the picture goes away for a moment", AMBER)
+            elif camera.record(not camera.recording):
+                self.app.notice("Recording to the ROV folder" if camera.recording else "Video saved in the ROV folder",
+                                GREEN, 3)
 
     def _draw_tracking(self, video):
         """What the autopilot sees."""
