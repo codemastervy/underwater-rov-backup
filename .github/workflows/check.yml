@@ -25,3 +25,29 @@ jobs:
       - run: python -m unittest ${{ matrix.tests }}
         working-directory: tests
       - run: shellcheck -S warning setup.sh install.sh run.sh upload-mega.sh
+  sketch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ROV_NEED_SIM: "1"
+      CLI: arduino-cli_1.6.1_Linux_64bit.tar.gz
+      CLI_SHA256: dfc19ec8da960ac5ab8b527a8964ce1ba9252b29bf025971c496efc3294f24c4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq libsimavr-dev libelf-dev
+      - name: Arduino tools
+        run: |
+          curl -fsSLO "https://downloads.arduino.cc/arduino-cli/$CLI"
+          echo "$CLI_SHA256  $CLI" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin"
+          tar xzf "$CLI" -C "$RUNNER_TEMP/bin" arduino-cli
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The same board files as upload-mega.sh
+        run: |
+          core=$(grep -oE 'arduino:avr@[0-9.]+' upload-mega.sh)
+          arduino-cli core update-index
+          arduino-cli core install "$core"
+      - run: python3 -m unittest -v test_mega
+        working-directory: tests
