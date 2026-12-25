@@ -36,6 +36,7 @@ int enablePin = DEFAULT_ENABLE_PIN;
 
 char buf[160];
 uint8_t len = 0;
+bool skipping = false;            // inside a line that is too long: ignore it up to its end
 unsigned long lastFrame = 0;
 bool live = false;
 unsigned int frameCount = 0;
@@ -174,15 +175,16 @@ void loop() {
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
-      if (len > 0) {
+      if (len > 0 && !skipping) {
         buf[len] = 0;
         handleFrame(buf);
-        len = 0;
       }
+      len = 0;
+      skipping = false;
     } else if (len < sizeof(buf) - 1) {
       buf[len++] = ch;
     } else {
-      len = 0;  // line too long: drop it
+      skipping = true;  // line too long: drop all of it, not just the start
     }
   }
   if (live && millis() - lastFrame > TIMEOUT_MS) {
